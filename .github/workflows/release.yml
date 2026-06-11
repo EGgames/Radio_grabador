@@ -4,50 +4,113 @@ on:
   push:
     tags:
       - 'v*'
-  # Permite correr el workflow manualmente desde la UI de GitHub
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build Windows release
-    runs-on: windows-latest
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary: radio-grabador.exe
+            artifact: windows-x64
+
+          - label: macOS Intel
+            runner: macos-13
+            target: x86_64-apple-darwin
+            binary: radio-grabador
+            artifact: macos-intel
+
+          - label: macOS Apple Silicon
+            runner: macos-latest
+            target: aarch64-apple-darwin
+            binary: radio-grabador
+            artifact: macos-arm64
+
+          - label: Linux x64
+            runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            binary: radio-grabador
+            artifact: linux-x64
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install Linux dependencies
+        if: matrix.runner == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libgtk-3-dev \
+            pkg-config
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
-          targets: x86_64-pc-windows-msvc
+          targets: ${{ matrix.target }}
 
-      - name: Cache cargo registry & build
+      - name: Cache cargo
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-${{ matrix.target }}-cargo-
 
       - name: Build release binary
-        run: cargo build --release
+        run: cargo build --release --target ${{ matrix.target }}
 
-      - name: Package zip
+      - name: Package (Windows)
+        if: matrix.runner == 'windows-latest'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist | Out-Null
-          Copy-Item target\release\radio-grabador.exe dist\RadioGrabador.exe
+          Copy-Item "target\${{ matrix.target }}\release\${{ matrix.binary }}" dist\RadioGrabador.exe
           $tag = "${{ github.ref_name }}"
-          Compress-Archive -Path dist\* -DestinationPath "RadioGrabador_${tag}.zip"
-          echo "ZIP_NAME=RadioGrabador_${tag}.zip" >> $env:GITHUB_ENV
+          Compress-Archive -Path dist\* -DestinationPath "RadioGrabador_${tag}_${{ matrix.artifact }}.zip"
 
-      - name: Create GitHub Release
+      - name: Package (Unix)
+        if: matrix.runner != 'windows-latest'
+        run: |
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/${{ matrix.binary }}" dist/RadioGrabador
+          tag="${{ github.ref_name }}"
+          zip -j "RadioGrabador_${tag}_${{ matrix.artifact }}.zip" dist/RadioGrabador
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: RadioGrabador_*_${{ matrix.artifact }}.zip
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ env.ZIP_NAME }}
+          files: artifacts/*.zip
           generate_release_notes: true
           fail_on_unmatched_files: true
