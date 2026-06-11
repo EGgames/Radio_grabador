@@ -20,12 +20,6 @@ jobs:
             binary: radio-grabador.exe
             artifact: windows-x64
 
-          - label: macOS Intel
-            runner: macos-13
-            target: x86_64-apple-darwin
-            binary: radio-grabador
-            artifact: macos-intel
-
           - label: macOS Apple Silicon
             runner: macos-latest
             target: aarch64-apple-darwin
