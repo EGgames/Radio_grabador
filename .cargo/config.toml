@@ -1,0 +1,4 @@
+# Linka el runtime MSVC estaticamente para que el .exe no necesite
+# vcruntime140.dll ni msvcp140.dll en otras maquinas Windows.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

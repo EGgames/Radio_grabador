@@ -1,0 +1,17 @@
+[package]
+name = "radio-grabador"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+eframe = "0.31"
+egui = "0.31"
+cpal = "0.15"
+
+crossbeam-channel = "0.5"
+notify-rust = "4"
+shine-rs = "0.1"
+time = "=0.3.36"
+image = "=0.25.9"
+chrono = "0.4"
+rfd = "0.14"
