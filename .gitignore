@@ -2,3 +2,5 @@
 /dist
 /build_log.txt
 RadioGrabador_*.zip
+
+.DS_Store
